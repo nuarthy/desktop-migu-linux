@@ -3415,8 +3415,8 @@ fn window_ledge_is_one_way_and_a_hop_can_reach_it() {
 #[test]
 fn window_ledge_sweep_uses_contact_x_and_preserves_throw_reactions() {
     let mut brain = brain::Brain::new(77, Vec2::new(5., 6.));
-    let low = ledge(1, -1., 1., 0.67);
-    let high = ledge(2, -0.78, -0.19, 1.5);
+    let low = ledge(1, -3., 3., 0.67);
+    let high = ledge(2, -2.5, -0.3, 1.5);
     brain.set_ledges(vec![low, high], 1.);
     brain.enter(Drop);
     brain.hard_landing = true;
@@ -3438,6 +3438,35 @@ fn window_ledge_sweep_uses_contact_x_and_preserves_throw_reactions() {
     assert_eq!(brain.act, Cry);
     assert_eq!(brain.floor(), low.y);
     assert!(brain.seated);
+}
+
+#[test]
+fn a_window_ledge_must_be_at_least_as_wide_as_migu() {
+    let r = rig();
+    for (width, lands) in [(rig::WIDTH - 0.02, false), (rig::WIDTH + 0.02, true)] {
+        let mut p = pet();
+        let grip = grab_tie(&mut p);
+        p.moved(r, grip + Vec2::Y * 1.68, 0.17);
+        steps(&mut p, 12);
+        p.brain
+            .set_ledges(vec![ledge(7, -width / 2., width / 2., 0.6)], 1.);
+        p.button(r, false, 0.82);
+        for i in 1..=96 {
+            p.advance(r, physics::H, 0.82 + i as f32 * physics::H);
+            if p.brain.act == Land {
+                break;
+            }
+        }
+        assert_eq!(p.brain.act, Land);
+        assert_eq!(p.brain.floor(), if lands { 0.6 } else { 0. });
+        if lands {
+            p.brain.set_ledges(
+                vec![ledge(7, -width / 2. + 0.03, width / 2. - 0.03, 0.6)],
+                1.,
+            );
+            assert_eq!(p.brain.act, Drop);
+        }
+    }
 }
 
 #[test]
@@ -3473,9 +3502,9 @@ fn window_ledge_catches_fast_and_soft_drops_between_exposures() {
 #[test]
 fn window_ledge_walk_off_and_zoom_preserve_contact_until_the_edge() {
     let mut b = brain::Brain::new(12, Vec2::new(5., 6.));
-    b.set_ledges(vec![ledge(1, -2., 0.6, 2.)], 1.);
+    b.set_ledges(vec![ledge(1, -4., 1.2, 2.)], 1.);
     assert!(b.catch_ledge(Vec2::Y * 2.5, Vec2::Y));
-    b.set_ledges(vec![ledge(1, -1., 0.3, 1.)], 0.5);
+    b.set_ledges(vec![ledge(1, -2., 0.6, 1.)], 0.5);
     assert_eq!((b.x, b.y), (0., 1.));
     b.enter(Stand);
     b.pointer_event(Vec2::new(2., 1.95), Vec2::ZERO);
@@ -3487,7 +3516,7 @@ fn window_ledge_walk_off_and_zoom_preserve_contact_until_the_edge() {
         }
     }
     assert_eq!(b.act, Drop);
-    assert!(b.x > 0.16 && b.y == 1.);
+    assert!(b.x > 0.45 && b.y == 1.);
     b.move_pin(Vec2::ZERO, DT);
     assert!(b.y < 1.);
     assert_eq!(b.floor(), 0.);

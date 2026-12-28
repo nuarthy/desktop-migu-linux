@@ -12,6 +12,8 @@ const HAT: usize = 9;
 pub const HEAD_SCALE: f32 = 1.14;
 pub const BODY_SCALE: f32 = 0.82;
 pub const HEIGHT: f32 = 0.756 * BODY_SCALE + 0.84 * HEAD_SCALE;
+// Seated silhouette across her hair and twin tails in the default front view.
+pub const WIDTH: f32 = 1.92;
 pub const FACE: usize = 0;
 pub const CAP: usize = 1;
 pub const BANG: usize = 2;

@@ -1,6 +1,9 @@
 //! Window frames arrive in front-to-back order in overlay pixels. Keep the
 //! original left edge as the anchor even if another window splits the sill.
-use crate::{render::View, rig::HEIGHT};
+use crate::{
+    render::View,
+    rig::{HEIGHT, WIDTH},
+};
 use glam::Vec2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,8 +40,9 @@ pub struct Wall {
 
 impl Ledge {
     pub fn supports(self, x: f32) -> bool {
-        // Leave room for the feet. The hair can hang over either end.
-        x >= self.left + 0.14 && x <= self.right - 0.14
+        // A ledge narrower than Migu cannot hold her. On wider ledges leave
+        // room for the feet; the hair can hang over either end.
+        self.right - self.left >= WIDTH && x >= self.left + 0.14 && x <= self.right - 0.14
     }
 }
 
@@ -106,7 +110,7 @@ pub fn visible(windows: &[WindowRect], view: &View) -> Vec<Ledge> {
             }
         }
         for &(a, b) in &spans {
-            if b > 0. && a < view.size[0] as f32 && b - a >= 0.55 * view.scale {
+            if b > 0. && a < view.size[0] as f32 && b - a >= WIDTH * view.scale {
                 ledges.push(Ledge {
                     id: w.id,
                     anchor: origin.x,
@@ -198,10 +202,10 @@ mod tests {
     #[test]
     fn exposed_segments_keep_the_frame_anchor_through_occlusion_and_zoom() {
         let view = desktop::view(1200, 900, 1., 1.);
-        let mut dialog = window(3, 750., 900., 240., 580.);
+        let mut dialog = window(3, 840., 1000., 240., 580.);
         dialog.platform = false;
         let stack = [
-            window(1, 300., 500., 225., 620.),
+            window(1, 280., 500., 225., 620.),
             window(2, 450., 620., 0., 510.),
             dialog,
             window(4, -100., 1400., 420., 800.),
@@ -210,11 +214,11 @@ mod tests {
         assert_eq!(pieces.len(), 4);
         let back: Vec<_> = pieces.iter().filter(|s| s.id == 4).collect();
         assert_eq!(back.len(), 3);
-        for x in [125., 402., 533., 695., 830., 1000.] {
+        for x in [125., 402., 533., 695., 900., 1050.] {
             let q = view.world(Vec2::new(x, 420.));
             assert_eq!(
                 back.iter().any(|s| s.supports(q.x)),
-                matches!(x, 125. | 695. | 1000.)
+                matches!(x, 125. | 695. | 1050.)
             );
             assert!(
                 back.iter()
@@ -229,6 +233,42 @@ mod tests {
         let mut twice = twice;
         twice[2].platform = false;
         assert_eq!(pieces, visible(&twice, &retina));
+    }
+
+    #[test]
+    fn ledges_narrower_than_migu_do_not_support_her() {
+        let at = |left: f32, right: f32, x: f32| {
+            Ledge {
+                id: 1,
+                anchor: left,
+                left,
+                right,
+                y: 1.,
+            }
+            .supports(x)
+        };
+        assert!(!at(-WIDTH / 2. + 0.01, WIDTH / 2. - 0.01, 0.));
+        assert!(at(-WIDTH / 2., WIDTH / 2., 0.));
+        assert!(at(-WIDTH / 2., WIDTH / 2., WIDTH / 2. - 0.14));
+        assert!(!at(-WIDTH / 2., WIDTH / 2., WIDTH / 2. - 0.13));
+        assert!(!at(-WIDTH / 2., WIDTH / 2., -WIDTH / 2. + 0.13));
+        assert!(at(-WIDTH / 2., WIDTH / 2., -WIDTH / 2. + 0.14));
+    }
+
+    #[test]
+    fn visible_drops_narrow_window_tops_and_occluded_fragments() {
+        let view = desktop::view(1200, 900, 1., 1.);
+        let narrow = window(1, 300., 300. + (WIDTH - 0.02) * view.scale, 300., 700.);
+        assert!(visible(&[narrow], &view).is_empty());
+        let exact = window(2, 300., 300. + (WIDTH + 0.02) * view.scale, 300., 700.);
+        let pieces = visible(&[exact], &view);
+        assert_eq!(pieces.len(), 1);
+        assert!((pieces[0].right - pieces[0].left - (WIDTH + 0.02)).abs() < 1e-4);
+
+        let wide = window(3, 100., 900., 300., 700.);
+        let mut cover = window(4, 100. + view.scale, 900. - view.scale, 200., 500.);
+        cover.platform = false;
+        assert!(visible(&[cover, wide], &view).is_empty());
     }
 
     #[test]
