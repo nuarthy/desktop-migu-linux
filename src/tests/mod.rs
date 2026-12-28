@@ -3500,6 +3500,52 @@ fn window_ledge_catches_fast_and_soft_drops_between_exposures() {
 }
 
 #[test]
+fn resizing_a_window_keeps_her_place_until_the_ledge_is_gone() {
+    let mut b = brain::Brain::new(12, Vec2::new(5., 6.));
+    b.set_ledges(vec![ledge(1, -2., 3., 2.)], 1.);
+    assert!(b.catch_ledge(Vec2::new(0.5, 2.5), Vec2::new(0.5, 1.5)));
+    assert_eq!((b.x, b.floor()), (0.5, 2.));
+    // The left edge moves right while the right edge stays. She stays put
+    // and keeps the new offset from the window's left edge.
+    b.set_ledges(vec![ledge(1, -1., 3., 2.)], 1.);
+    assert_eq!((b.x, b.floor()), (0.5, 2.));
+    assert_eq!(b.window_contact(), Some((1, 1.5)));
+    // A later window move still carries her with the new offset.
+    b.set_ledges(vec![ledge(1, -0.6, 3.4, 2.)], 1.);
+    assert_eq!(b.x, 0.9);
+    assert_eq!(b.window_contact(), Some((1, 1.5)));
+    // The left edge passes her feet: the ledge is gone and she falls.
+    b.set_ledges(vec![ledge(1, 1., 3.4, 2.)], 1.);
+    assert_eq!(b.act, Drop);
+    assert_eq!(b.x, 0.9);
+    assert_eq!(b.floor(), 0.);
+
+    // The same resize through the real window geometry and visibility pass.
+    let view = desktop::view(1440, 900, 1., 1.);
+    let mut b = brain::Brain::new(12, view.limits());
+    let frame = |left: f32| ledges::WindowRect {
+        id: 13,
+        left,
+        right: 1200.,
+        top: 430.,
+        bottom: 810.,
+        platform: true,
+        fullscreen: false,
+    };
+    b.set_ledges(ledges::visible(&[frame(200.)], &view), 1.);
+    let at = view.world(Vec2::new(500., 430.));
+    assert!(b.catch_ledge(at + Vec2::Y, at - Vec2::Y));
+    let x = b.x;
+    // The window shrinks from the left, but its top still spans her feet.
+    b.set_ledges(ledges::visible(&[frame(300.)], &view), 1.);
+    assert_eq!(b.x, x);
+    assert_eq!(b.floor(), at.y);
+    // The left edge moves past her feet, so the ledge is gone.
+    b.set_ledges(ledges::visible(&[frame(600.)], &view), 1.);
+    assert_eq!(b.act, Drop);
+}
+
+#[test]
 fn window_ledge_walk_off_and_zoom_preserve_contact_until_the_edge() {
     let mut b = brain::Brain::new(12, Vec2::new(5., 6.));
     b.set_ledges(vec![ledge(1, -4., 1.2, 2.)], 1.);

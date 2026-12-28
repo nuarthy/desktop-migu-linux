@@ -326,20 +326,39 @@ impl Brain {
     }
 
     // Preserve the contact's distance from the window frame through movement,
-    // zoom and changes to the visible parts of a partially covered edge.
+    // zoom and changes to the visible parts of a partially covered edge. When
+    // a window changes width, keep her position while the ledge still holds
+    // her; only a resize that removes the ledge beneath her makes her fall.
     pub fn set_ledges(&mut self, ledges: Vec<Ledge>, scale_ratio: f32) {
         self.ledges = ledges;
         let Some(old) = self.support else { return };
         let offset = (self.x - old.anchor) * scale_ratio;
+        let old_width = old.right - old.left;
         let limit = if self.act.runs() || self.act == Bump {
             (self.limits.x - BUMP_REACH - SCREEN_MARGIN).max(0.)
         } else {
             self.edge()
         };
         for &new in &self.ledges {
-            let contact = new.anchor + offset;
+            if new.id != old.id {
+                continue;
+            }
+            let width = new.right - new.left;
+            let same_width = (width - old_width).abs() <= 1e-4
+                || (width - old_width * scale_ratio).abs() <= 1e-4;
+            let anchor_dx = new.anchor - old.anchor * scale_ratio;
+            let right_dx = new.right - old.right * scale_ratio;
+            // A width change with a fixed right edge is a window resize, not
+            // a move. Keep her world position through it; the support check
+            // below decides whether the ledge is still beneath her.
+            let moved = same_width || (anchor_dx - right_dx).abs() <= 1e-4;
+            let contact = if moved {
+                new.anchor + offset
+            } else {
+                self.x * scale_ratio
+            };
             let x = contact.clamp(-limit, limit);
-            if new.id != old.id || contact.abs() > self.limits.x || !new.supports(contact) {
+            if contact.abs() > self.limits.x || !new.supports(contact) {
                 continue;
             }
             self.shift_x(x - self.x);
@@ -348,7 +367,7 @@ impl Brain {
             // The frame-relative offset survives clipping and the next tick.
             let shift = x - contact;
             self.support = Some(Ledge {
-                anchor: x - offset,
+                anchor: new.anchor + shift,
                 left: new.left + shift,
                 right: new.right + shift,
                 ..new
